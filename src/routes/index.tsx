@@ -1,5 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { useQuery } from "@tanstack/react-query";
+import { startTransfer, getTransferStatus } from "../lib/transfers.functions";
 import { quote, type Currency, FEE_KES } from "../lib/transfer";
 
 export const Route = createFileRoute("/")({
@@ -93,7 +96,7 @@ function Index() {
       <Track />
 
       <footer className="border-t border-border py-10 text-center text-sm text-muted-foreground">
-        © ThonPay · This is a demo. No real money is moved.
+        © ThonPay · Payments by M-PESA.
       </footer>
     </div>
   );
@@ -114,16 +117,29 @@ function Field({ label, value, onChange, placeholder }: { label: string; value: 
 
 function SendFlow() {
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({ name: "", phone: "", receive: receiveMethods[0]!, amount: "5000", pay: payMethods[0]! });
-  const [ref, setRef] = useState("");
+  const [f, setF] = useState({ name: "", phone: "", receive: receiveMethods[0]!, amount: "5000", pay: payMethods[0]!, sender: "" });
+  const [transferId, setTransferId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const start = useServerFn(startTransfer);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const q = quote(Number(f.amount), "SSP");
-  const canNext = step === 0 ? f.name.trim() && f.phone.trim() : step === 1 ? q.amount > 0 : true;
+  const canNext = step === 0 ? f.name.trim() && f.phone.trim() : step === 1 ? q.amount >= 10 : f.sender.replace(/\D/g, "").length >= 9;
+
+  async function pay() {
+    setBusy(true); setError(null);
+    try {
+      const r = await start({ data: { senderPhone: f.sender, receiverName: f.name, receiverPhone: f.phone, receiveMethod: f.receive, amount: q.amount } });
+      if (r.ok) { setTransferId(r.id); setStep(3); } else setError(r.message);
+    } catch { setError("Something went wrong. Please try again."); }
+    finally { setBusy(false); }
+  }
+  function reset() { setStep(0); setTransferId(null); setError(null); setF({ ...f, name: "", phone: "" }); }
 
   return (
     <section id="send" className="mx-auto max-w-3xl px-6 py-20">
       <h2 className="font-[family-name:var(--font-display)] text-4xl font-bold">Send money</h2>
-      <div className="mt-6 flex gap-2">{["Receiver", "Amount", "Payment", "Done"].map((s, i) => (
+      <div className="mt-6 flex gap-2">{["Receiver", "Amount", "Payment", "Status"].map((s, i) => (
         <div key={s} className={`h-1.5 flex-1 rounded-full ${i <= step ? "bg-primary" : "bg-muted"}`} />
       ))}</div>
       <div className="mt-8 rounded-3xl border border-border bg-card p-7">
@@ -146,31 +162,63 @@ function SendFlow() {
         )}
         {step === 2 && (
           <div className="space-y-4">
-            <p className="text-sm font-medium">Pay KSh {fmt(q.total)} with</p>
-            <Choices options={payMethods} value={f.pay} onChange={set("pay")} />
+            <p className="text-sm font-medium">Pay KSh {fmt(q.total)} with M-PESA</p>
+            <Field label="Your M-PESA phone number" value={f.sender} onChange={set("sender")} placeholder="0712 345 678" />
+            <p className="text-sm text-muted-foreground">We'll send a prompt to this phone. Enter your M-PESA PIN to approve the payment.</p>
+            {error && <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">{error}</p>}
           </div>
         )}
-        {step === 3 && (
-          <div className="text-center">
-            <p className="text-5xl">✓</p>
-            <h3 className="mt-3 text-2xl font-bold">Transfer sent</h3>
-            <p className="mt-2 text-muted-foreground">{fmt(q.receives)} SSP to {f.name} via {f.receive}.</p>
-            <p className="mt-4 inline-block rounded-xl bg-secondary px-4 py-2 font-mono font-semibold">Ref: {ref}</p>
-          </div>
-        )}
+        {step === 3 && transferId && <PaymentStatus id={transferId} onRetry={() => { setStep(2); setTransferId(null); }} />}
         <div className="mt-8 flex justify-between">
-          {step > 0 && step < 3 ? <button onClick={() => setStep(step - 1)} className="rounded-full px-5 py-2.5 font-semibold">Back</button> : <span />}
-          {step < 3 ? (
-            <button disabled={!canNext} onClick={() => { if (step === 2) setRef(`TP${Date.now().toString(36).toUpperCase()}`); setStep(step + 1); }}
-              className="rounded-full bg-primary px-6 py-2.5 font-semibold text-primary-foreground disabled:opacity-40">
-              {step === 2 ? "Confirm & pay" : "Continue"}
-            </button>
-          ) : (
-            <button onClick={() => { setStep(0); setF({ ...f, name: "", phone: "" }); }} className="rounded-full bg-primary px-6 py-2.5 font-semibold text-primary-foreground">Send another</button>
+          {step > 0 && step < 3 ? <button onClick={() => { setError(null); setStep(step - 1); }} className="rounded-full px-5 py-2.5 font-semibold">Back</button> : <span />}
+          {step < 2 && (
+            <button disabled={!canNext} onClick={() => setStep(step + 1)} className="rounded-full bg-primary px-6 py-2.5 font-semibold text-primary-foreground disabled:opacity-40">Continue</button>
           )}
+          {step === 2 && (
+            <button disabled={!canNext || busy} onClick={pay} className="rounded-full bg-primary px-6 py-2.5 font-semibold text-primary-foreground disabled:opacity-40">
+              {busy ? "Sending prompt…" : `Pay KSh ${fmt(q.total)}`}
+            </button>
+          )}
+          {step === 3 && <button onClick={reset} className="rounded-full border border-input px-6 py-2.5 font-semibold">Send another</button>}
         </div>
       </div>
     </section>
+  );
+}
+
+function useTransferStatus(input: { id: string } | { reference: string } | null) {
+  const fetchStatus = useServerFn(getTransferStatus);
+  return useQuery({
+    queryKey: ["transfer", input],
+    queryFn: () => fetchStatus({ data: input ?? {} }),
+    enabled: !!input,
+    refetchInterval: (query) => (query.state.data?.status === "pending" ? 4000 : false),
+  });
+}
+
+function PaymentStatus({ id, onRetry }: { id: string; onRetry: () => void }) {
+  const { data } = useTransferStatus({ id });
+  const status = data?.status ?? "pending";
+  return (
+    <div className="text-center" aria-live="polite">
+      {status === "pending" && (<>
+        <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-muted border-t-primary" />
+        <h3 className="mt-4 text-2xl font-bold">Check your phone</h3>
+        <p className="mt-2 text-muted-foreground">Enter your M-PESA PIN to approve the payment. This page updates automatically.</p>
+      </>)}
+      {status === "success" && (<>
+        <p className="text-5xl text-primary">✓</p>
+        <h3 className="mt-3 text-2xl font-bold">Payment successful</h3>
+        <p className="mt-2 text-muted-foreground">Your transfer is on its way.{data?.receipt && <> M-PESA receipt: <b>{data.receipt}</b></>}</p>
+      </>)}
+      {status === "failed" && (<>
+        <p className="text-5xl text-destructive">✕</p>
+        <h3 className="mt-3 text-2xl font-bold">Payment failed</h3>
+        <p className="mt-2 text-muted-foreground">{data?.message ?? "The payment didn't go through."} No money was sent.</p>
+        <button onClick={onRetry} className="mt-4 rounded-full bg-primary px-6 py-2.5 font-semibold text-primary-foreground">Try again</button>
+      </>)}
+      {data && <p className="mt-5 inline-block rounded-xl bg-secondary px-4 py-2 font-mono font-semibold">Ref: {data.reference}</p>}
+    </div>
   );
 }
 
@@ -185,22 +233,24 @@ function Choices({ options, value, onChange }: { options: string[]; value: strin
 
 function Track() {
   const [ref, setRef] = useState("");
-  const [shown, setShown] = useState(false);
+  const [lookup, setLookup] = useState<string | null>(null);
+  const { data, isFetching } = useTransferStatus(lookup ? { reference: lookup } : null);
+  const labels = { pending: "Waiting for M-PESA payment", success: "Paid — sending to receiver", failed: "Payment failed" } as const;
   return (
     <section id="track" className="bg-primary py-20 text-primary-foreground">
       <div className="mx-auto max-w-3xl px-6">
         <h2 className="font-[family-name:var(--font-display)] text-4xl font-bold">Track a transfer</h2>
         <div className="mt-6 flex gap-2">
-          <input aria-label="Reference number" value={ref} onChange={(e) => { setRef(e.target.value); setShown(false); }} placeholder="Enter reference, e.g. TP…"
+          <input aria-label="Reference number" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="Enter reference, e.g. TP…"
             className="min-w-0 flex-1 rounded-full bg-primary-foreground/10 px-5 py-3 outline-hidden" />
-          <button onClick={() => setShown(!!ref.trim())} className="shrink-0 rounded-full bg-gold px-6 py-3 font-semibold text-accent-foreground">Track</button>
+          <button onClick={() => setLookup(ref.trim() || null)} className="shrink-0 rounded-full bg-gold px-6 py-3 font-semibold text-accent-foreground">Track</button>
         </div>
-        {shown && (
-          <ol className="mt-8 space-y-3">
-            {["Payment received", "Sent to South Sudan partner", "Delivered to receiver"].map((s, i) => (
-              <li key={s} className="flex items-center gap-3"><span className={`h-3 w-3 rounded-full ${i < 2 ? "bg-gold" : "bg-primary-foreground/30"}`} />{s}{i === 2 && <span className="text-sm opacity-70">— pending</span>}</li>
-            ))}
-          </ol>
+        {lookup && !isFetching && data === null && <p className="mt-6">No transfer found with that reference.</p>}
+        {data && (
+          <div className="mt-6 rounded-2xl bg-primary-foreground/10 p-5">
+            <p className="text-lg font-bold">{labels[data.status]}</p>
+            {data.message && <p className="mt-1 text-sm opacity-80">{data.message}</p>}
+          </div>
         )}
       </div>
     </section>

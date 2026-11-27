@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Payments
+- M-PESA uses Daraja STK push from server code (src/lib/mpesa.server.ts); transfers table is service-role only (no public policies) — why: payment state must only change server-side.
+- Callback at /api/public/mpesa/callback is authenticated by MPESA_CALLBACK_TOKEN in its URL — why: Daraja sends no signature.
+- Status polling falls back to STK query after 20s and times out after 3 min — why: callbacks can be late or lost.
