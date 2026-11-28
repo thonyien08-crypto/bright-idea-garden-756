@@ -124,7 +124,7 @@ function SendFlow() {
   const start = useServerFn(startTransfer);
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const q = quote(Number(f.amount), "SSP");
-  const canNext = step === 0 ? f.name.trim() && f.phone.trim() : step === 1 ? q.amount >= 10 : f.sender.replace(/\D/g, "").length >= 9;
+  const canNext = step === 0 ? f.name.trim() && f.phone.replace(/\D/g, "").length >= 9 : step === 1 ? q.amount >= 10 : f.sender.replace(/\D/g, "").length >= 9;
 
   async function pay() {
     setBusy(true); setError(null);
