@@ -5,10 +5,10 @@ export function mpesaConfig() {
   const env = process.env["MPESA_ENV"] === "production" ? "production" : "sandbox";
   const cfg = {
     env,
-    key: process.env["MPESA_CONSUMER_KEY"],
-    secret: process.env["MPESA_CONSUMER_SECRET"],
-    shortcode: process.env["MPESA_SHORTCODE"],
-    passkey: process.env["MPESA_PASSKEY"],
+    key: process.env["MPESA_CONSUMER_KEY"]?.trim(),
+    secret: process.env["MPESA_CONSUMER_SECRET"]?.trim(),
+    shortcode: process.env["MPESA_SHORTCODE"]?.trim(),
+    passkey: process.env["MPESA_PASSKEY"]?.trim(),
     token: process.env["MPESA_CALLBACK_TOKEN"],
     base: env === "production" ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke",
     // Stable public URLs: published app for production, latest preview for sandbox.
