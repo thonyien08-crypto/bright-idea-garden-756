@@ -1,5 +1,5 @@
 // Safaricom Daraja (M-PESA Express / STK push) helpers. Server only.
-const PROJECT_ID = "b99abc0b-114a-4849-b51d-6cd1ec68555f";
+const APP_URL = "https://thonpays.lovable.app";
 
 export function mpesaConfig() {
   const env = process.env["MPESA_ENV"] === "production" ? "production" : "sandbox";
@@ -11,8 +11,8 @@ export function mpesaConfig() {
     passkey: process.env["MPESA_PASSKEY"]?.trim(),
     token: process.env["MPESA_CALLBACK_TOKEN"],
     base: env === "production" ? "https://api.safaricom.co.ke" : "https://sandbox.safaricom.co.ke",
-    // Stable public URLs: published app for production, latest preview for sandbox.
-    appUrl: env === "production" ? `https://project--${PROJECT_ID}.lovable.app` : `https://project--${PROJECT_ID}-dev.lovable.app`,
+    // Daraja must reach a stable public URL for both sandbox and production callbacks.
+    appUrl: APP_URL,
   };
   if (!cfg.key || !cfg.secret || !cfg.shortcode || !cfg.passkey || !cfg.token) return null;
   return cfg as typeof cfg & { key: string; secret: string; shortcode: string; passkey: string; token: string };
