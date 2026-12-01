@@ -72,6 +72,10 @@ export async function stkQuery(c: Cfg, checkoutRequestId: string) {
   return { code: Number(body.ResultCode), desc: body.ResultDesc ?? "" };
 }
 
+export function isProcessingQuery(result: { code: number; desc: string } | null) {
+  return result !== null && (result.code === 4999 || /still under processing/i.test(result.desc));
+}
+
 export function failureMessage(code: number, desc: string) {
   if (code === 1032) return "You cancelled the M-PESA prompt.";
   if (code === 1) return "Not enough M-PESA balance.";

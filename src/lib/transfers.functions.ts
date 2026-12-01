@@ -45,7 +45,7 @@ export const getTransferStatus = createServerFn({ method: "GET" })
   .inputValidator((d) => z.object({ id: z.string().uuid().optional(), reference: z.string().max(40).optional() }).parse(d))
   .handler(async ({ data }): Promise<TransferStatus | null> => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { mpesaConfig, stkQuery, failureMessage } = await import("./mpesa.server");
+    const { mpesaConfig, stkQuery, failureMessage, isProcessingQuery } = await import("./mpesa.server");
     let qb = supabaseAdmin.from("transfers").select("id,reference,status,status_message,mpesa_receipt,checkout_request_id,created_at");
     if (data.id) qb = qb.eq("id", data.id);
     else if (data.reference) qb = qb.eq("reference", data.reference.trim().toUpperCase());
@@ -59,7 +59,7 @@ export const getTransferStatus = createServerFn({ method: "GET" })
     if (status === "pending" && t.checkout_request_id && age > 20_000) {
       const cfg = mpesaConfig();
       const r = cfg ? await stkQuery(cfg, t.checkout_request_id).catch(() => null) : null;
-      if (r) {
+      if (r && !isProcessingQuery(r)) {
         status = r.code === 0 ? "success" : "failed";
         message = r.code === 0 ? "Payment received." : failureMessage(r.code, r.desc);
       } else if (age > 180_000) {
